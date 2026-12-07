@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.entity.WalletEntity
 import com.example.data.local.entity.WalletType
 import com.example.ui.DashboardSummary
+import com.example.ui.components.AnimatedGlassModalHost
 import com.example.ui.components.CategoryIcons
 import com.example.ui.components.GlassAppBar
 import com.example.ui.components.GlassButton
@@ -195,24 +196,29 @@ fun BalanceDetailsScreen(
         }
     }
 
-    if (showCreateDialog) {
-        WalletFormDialog(
-            onDismiss = { showCreateDialog = false },
-            onSave = { name, type, subType, balance ->
-                onCreateWallet(name, type, subType, balance)
-                showCreateDialog = false
-            },
-        )
+    val walletDialogTarget: Pair<Boolean, WalletEntity?>? = when {
+        editingWallet != null -> true to editingWallet
+        showCreateDialog -> false to null
+        else -> null
     }
-
-    editingWallet?.let { target ->
+    AnimatedGlassModalHost(targetState = walletDialogTarget) { (isEdit, target), visible, onExitFinished ->
         WalletFormDialog(
             existingWallet = target,
-            onDismiss = { editingWallet = null },
-            onSave = { name, _, subType, balance ->
-                onUpdateWallet(target.copy(name = name, subType = subType, balance = balance))
+            onDismiss = {
+                showCreateDialog = false
                 editingWallet = null
             },
+            onSave = { name, type, subType, balance ->
+                if (isEdit && target != null) {
+                    onUpdateWallet(target.copy(name = name, subType = subType, balance = balance))
+                } else {
+                    onCreateWallet(name, type, subType, balance)
+                }
+                showCreateDialog = false
+                editingWallet = null
+            },
+            visible = visible,
+            onExitFinished = onExitFinished,
         )
     }
 }

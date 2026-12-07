@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -33,7 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +62,9 @@ import com.example.ui.theme.LocalKosKuColors
 import com.example.ui.theme.MonoAmountBody
 import com.example.ui.theme.MonoAmountTitle
 import com.example.util.Formatters
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -93,20 +103,87 @@ fun CelebrationOverlay(
     confettiIntensity: Float,
     animationsEnabled: Boolean,
     onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
     val appearance = LocalAppearancePrefs.current
 
-    val popScale = remember(event) { Animatable(if (animationsEnabled) 0.84f else 1f) }
+    var mounted by remember(event) { mutableStateOf(visible) }
+    if (visible) mounted = true
+    var localCloseRequested by remember(event) { mutableStateOf(false) }
+    var isExiting by remember(event) { mutableStateOf(false) }
+
+    val popScale = remember(event) { Animatable(if (visible && animationsEnabled) 0.90f else 1f) }
+    val cardAlpha = remember(event) { Animatable(if (visible && !animationsEnabled) 1f else 0f) }
+    val scrimAnim = remember(event) { Animatable(if (visible && !animationsEnabled) 1f else 0f) }
     val confettiProgress = remember(event) { Animatable(0f) }
 
-    LaunchedEffect(event, animationsEnabled) {
-        if (animationsEnabled) {
-            popScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
-            )
+    fun requestDismiss() {
+        if (isExiting || localCloseRequested) return
+        localCloseRequested = true
+    }
+
+    LaunchedEffect(event, visible, localCloseRequested, animationsEnabled) {
+        val shouldShow = visible && !localCloseRequested
+        if (shouldShow) {
+            isExiting = false
+            if (animationsEnabled) {
+                popScale.snapTo(0.90f)
+                cardAlpha.snapTo(0f)
+                scrimAnim.snapTo(0f)
+                coroutineScope {
+                    launch { scrimAnim.animateTo(1f, tween(durationMillis = 220)) }
+                    launch { cardAlpha.animateTo(1f, tween(durationMillis = 190)) }
+                    launch {
+                        popScale.animateTo(
+                            targetValue = 1.00f,
+                            initialVelocity = 3.2f,
+                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+                        )
+                    }
+                }
+            } else {
+                scrimAnim.snapTo(1f)
+                cardAlpha.snapTo(1f)
+                popScale.snapTo(1f)
+            }
+        } else if (mounted) {
+            isExiting = true
+            if (animationsEnabled) {
+                coroutineScope {
+                    launch {
+                        popScale.animateTo(
+                            targetValue = 1.036f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 1150f),
+                        )
+                        popScale.animateTo(
+                            targetValue = 0.85f,
+                            animationSpec = tween(durationMillis = 185, easing = FastOutLinearInEasing),
+                        )
+                    }
+                    launch {
+                        delay(45L)
+                        cardAlpha.animateTo(0f, tween(durationMillis = 180, easing = FastOutLinearInEasing))
+                    }
+                    launch {
+                        delay(30L)
+                        scrimAnim.animateTo(0f, tween(durationMillis = 195))
+                    }
+                }
+            } else {
+                scrimAnim.snapTo(0f)
+                cardAlpha.snapTo(0f)
+            }
+            val initiatedInternally = localCloseRequested
+            mounted = false
+            isExiting = false
+            localCloseRequested = false
+            if (initiatedInternally) {
+                onDismiss()
+            }
+            onExitFinished()
         }
     }
 
@@ -120,22 +197,35 @@ fun CelebrationOverlay(
         }
     }
 
+    if (!mounted) return
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { requestDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
+        ConfigureModalWindowBackdrop(
+            scrimProgress = scrimAnim.value,
+            blurIntensity = appearance.surfaceGlass.blurIntensity,
+            glassEnabled = appearance.surfaceGlass.enabled,
+        )
+        BackHandler(enabled = !isExiting) {
+            requestDismiss()
+        }
+        val scrimProgress = scrimAnim.value.coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.36f))
+                .background(Color.Black.copy(alpha = (if (colors.isDark) 0.60f else 0.38f) * scrimProgress))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {},
+                    enabled = !isExiting,
+                    onClick = { requestDismiss() },
                 )
+                .imePadding()
                 .testTag("celebration_dialog"),
             contentAlignment = Alignment.Center,
         ) {
@@ -151,15 +241,22 @@ fun CelebrationOverlay(
             LiquidGlassLayer(
                 config = appearance.surfaceGlass,
                 isButtonLayer = false,
+                isModalSurface = true,
                 shape = RoundedCornerShape(30.dp),
                 elevation = 20.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .widthIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
                     .graphicsLayer {
                         scaleX = popScale.value
                         scaleY = popScale.value
+                        alpha = cardAlpha.value.coerceIn(0f, 1f)
                     },
             ) {
                 Column(

@@ -35,8 +35,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.entity.CategoryEntity
@@ -170,6 +172,8 @@ fun TransactionsScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = if (colors.isDark) Color(0xF0171B22) else Color(0xF7FAFBFD),
                             ) {
                                 TransactionSort.entries.forEach { option ->
                                     val optionLabel = when (option) {

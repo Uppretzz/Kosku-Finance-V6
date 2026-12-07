@@ -1,11 +1,16 @@
 package com.example.ui.components
 
 import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -18,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,30 +40,39 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +80,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -77,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -88,6 +105,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -102,10 +120,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.window.DialogWindowProvider
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.GlassLayerConfig
 import com.example.ui.theme.LocalAppearancePrefs
 import com.example.ui.theme.LocalKosKuColors
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -461,6 +483,7 @@ fun LiquidGlassLayer(
     accentTint: Color? = null,
     enableBlur: Boolean = true,
     elasticPullFraction: Offset = Offset.Zero,
+    isModalSurface: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalKosKuColors.current
@@ -471,37 +494,62 @@ fun LiquidGlassLayer(
     val effectiveEnabled = config.enabled
 
     val baseSurfaceAlpha = if (!effectiveEnabled) {
-        if (colors.isDark) 0.96f else 0.98f
+        if (colors.isDark) 0.97f else 0.98f
+    } else if (isModalSurface) {
+        val modalFloor = if (colors.isDark) 0.88f else 0.91f
+        (modalFloor + (1f - config.transparency) * (0.98f - modalFloor)).coerceIn(modalFloor, 0.98f)
     } else {
         val rawFill = 1f - (config.transparency * 0.82f)
         if (isButtonLayer) rawFill.coerceIn(0.16f, 0.90f) else rawFill.coerceIn(0.20f, 0.94f)
     }
 
     val baseTint = accentTint ?: if (colors.isDark) {
-        if (isButtonLayer) Color(0xFF1F232B) else Color(0xFF13161B)
+        when {
+            isButtonLayer -> Color(0xFF1F232B)
+            isModalSurface -> Color(0xFF161920)
+            else -> Color(0xFF13161B)
+        }
     } else {
-        if (isButtonLayer) Color(0xFFF6F8FC) else Color(0xFFFFFFFF)
+        when {
+            isButtonLayer -> Color(0xFFF6F8FC)
+            isModalSurface -> Color(0xFFFAFBFD)
+            else -> Color(0xFFFFFFFF)
+        }
     }
 
-    val refractionStrength = if (effectiveEnabled) config.refractionIntensity else 0f
+    val refractionStrength = if (effectiveEnabled) {
+        if (isModalSurface) (config.refractionIntensity * 0.65f) else config.refractionIntensity
+    } else {
+        0f
+    }
     val reflectionStrength = if (effectiveEnabled) config.reflectionIntensity else 0f
     val borderStrength = if (effectiveEnabled) config.borderBrightness else 0.32f
     val depthStrength = if (effectiveEnabled) config.depthIntensity else 0f
 
     val borderTopColor = if (colors.isDark) {
-        Color.White.copy(alpha = (borderStrength * (if (isButtonLayer) 0.66f else 0.40f)).coerceIn(0.08f, 0.86f))
+        Color.White.copy(
+            alpha = (borderStrength * when {
+                isButtonLayer -> 0.66f
+                isModalSurface -> 0.56f
+                else -> 0.40f
+            }).coerceIn(0.10f, 0.86f),
+        )
     } else {
-        Color.White.copy(alpha = (borderStrength * 0.96f).coerceIn(0.35f, 0.98f))
+        Color.White.copy(alpha = (borderStrength * 0.96f).coerceIn(0.42f, 0.98f))
     }
     val borderBottomColor = if (colors.isDark) {
-        Color.White.copy(alpha = (borderStrength * 0.14f).coerceIn(0.04f, 0.32f))
+        Color.White.copy(alpha = (borderStrength * (if (isModalSurface) 0.22f else 0.14f)).coerceIn(0.06f, 0.36f))
     } else {
-        Color(0xFF333C4B).copy(alpha = (borderStrength * 0.32f).coerceIn(0.10f, 0.42f))
+        Color(0xFF333C4B).copy(alpha = (borderStrength * (if (isModalSurface) 0.34f else 0.32f)).coerceIn(0.12f, 0.44f))
     }
 
-    val blurDp = if (enableBlur && effectiveEnabled && config.blurIntensity > 0.01f) {
-        val maxBlur = if (isButtonLayer) 12f else 8f
-        (config.blurIntensity * maxBlur).dp
+    val blurDp = if (enableBlur && effectiveEnabled && (config.blurIntensity > 0.01f || isModalSurface)) {
+        if (isModalSurface) {
+            (8f + config.blurIntensity * 14f).dp
+        } else {
+            val maxBlur = if (isButtonLayer) 12f else 8f
+            (config.blurIntensity * maxBlur).dp
+        }
     } else {
         0.dp
     }
@@ -553,7 +601,11 @@ fun LiquidGlassLayer(
                     val stageW = stageRef.width
                     val stageH = stageRef.height
                     val seeThroughStrength = if (effectiveEnabled) {
-                        (0.22f + config.transparency * 0.78f).coerceIn(0f, 1f)
+                        if (isModalSurface) {
+                            (0.10f + config.transparency * 0.22f).coerceIn(0f, 0.32f)
+                        } else {
+                            (0.22f + config.transparency * 0.78f).coerceIn(0f, 1f)
+                        }
                     } else {
                         0f
                     }
@@ -650,8 +702,19 @@ fun LiquidGlassLayer(
                         }
                     }
 
-                    // Translucent liquid glass body fill
+                    // Translucent frosted liquid glass body fill
                     drawRect(color = baseTint.copy(alpha = baseSurfaceAlpha))
+                    if (isModalSurface) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (colors.isDark) 0.055f else 0.22f),
+                                    Color.Transparent,
+                                    (if (colors.isDark) Color.Black else Color(0xFFCFD6E2)).copy(alpha = if (colors.isDark) 0.14f else 0.10f),
+                                ),
+                            ),
+                        )
+                    }
 
                     if (effectiveEnabled && refractionStrength > 0.02f) {
                         val waveAlpha = refractionStrength * (if (isButtonLayer) 0.20f else 0.12f)
@@ -1330,32 +1393,220 @@ fun GlassNavigationBar(
     }
 }
 
+/**
+ * Configures native hardware window blur behind modal dialogs/sheets on Android 12+ and delegates
+ * smooth backdrop dimming/frosted tinting to Compose so enter/exit transitions stay synchronized.
+ */
+@Composable
+internal fun ConfigureModalWindowBackdrop(
+    scrimProgress: Float,
+    blurIntensity: Float,
+    glassEnabled: Boolean,
+) {
+    val view = LocalView.current
+    SideEffect {
+        runCatching {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            dialogWindow.setDimAmount(0f)
+            dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (glassEnabled && scrimProgress > 0.01f) {
+                    val targetRadius = ((26f + blurIntensity * 42f) * scrimProgress).roundToInt().coerceIn(0, 84)
+                    dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = targetRadius
+                    }
+                } else {
+                    dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = 0
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Keeps nullable modal state alive until its spring bounce exit animation completes, preventing
+ * sudden mid-transition unmounts when the caller clears state on Save / Delete / Cancel / Back.
+ */
+@Composable
+fun <T> AnimatedGlassModalHost(
+    targetState: T?,
+    content: @Composable (value: T, visible: Boolean, onExitFinished: () -> Unit) -> Unit,
+) {
+    var retained by remember { mutableStateOf(targetState) }
+    if (targetState != null) {
+        retained = targetState
+    }
+    val active = retained
+    if (active != null) {
+        content(active, targetState != null) {
+            if (targetState == null) {
+                retained = null
+            }
+        }
+    }
+}
+
 @Composable
 fun GlassDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
     title: String? = null,
+    showCloseButton: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val appearance = LocalAppearancePrefs.current
     val colors = LocalKosKuColors.current
+    val strings = LocalAppStrings.current
+
+    var mounted by remember { mutableStateOf(visible) }
+    if (visible) mounted = true
+    var localCloseRequested by remember { mutableStateOf(false) }
+    var isExiting by remember { mutableStateOf(false) }
+
+    val scaleAnim = remember { Animatable(if (visible && appearance.animationsEnabled) 0.90f else 1f) }
+    val alphaAnim = remember { Animatable(if (visible && !appearance.animationsEnabled) 1f else 0f) }
+    val scrimAnim = remember { Animatable(if (visible && !appearance.animationsEnabled) 1f else 0f) }
+
+    fun requestDismiss() {
+        if (isExiting || localCloseRequested) return
+        localCloseRequested = true
+    }
+
+    LaunchedEffect(visible, localCloseRequested, appearance.animationsEnabled) {
+        val shouldShow = visible && !localCloseRequested
+        if (shouldShow) {
+            isExiting = false
+            if (appearance.animationsEnabled) {
+                scaleAnim.snapTo(0.90f)
+                alphaAnim.snapTo(0f)
+                scrimAnim.snapTo(0f)
+                coroutineScope {
+                    launch { scrimAnim.animateTo(1f, tween(durationMillis = 220)) }
+                    launch { alphaAnim.animateTo(1f, tween(durationMillis = 190)) }
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1.00f,
+                            initialVelocity = 3.2f,
+                            animationSpec = spring(
+                                dampingRatio = 0.58f,
+                                stiffness = 420f,
+                            ),
+                        )
+                    }
+                }
+            } else {
+                scrimAnim.snapTo(1f)
+                alphaAnim.snapTo(1f)
+                scaleAnim.snapTo(1f)
+            }
+        } else if (mounted) {
+            isExiting = true
+            if (appearance.animationsEnabled) {
+                coroutineScope {
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1.036f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 1150f),
+                        )
+                        scaleAnim.animateTo(
+                            targetValue = 0.85f,
+                            animationSpec = tween(durationMillis = 185, easing = FastOutLinearInEasing),
+                        )
+                    }
+                    launch {
+                        delay(45L)
+                        alphaAnim.animateTo(0f, tween(durationMillis = 180, easing = FastOutLinearInEasing))
+                    }
+                    launch {
+                        delay(30L)
+                        scrimAnim.animateTo(0f, tween(durationMillis = 195))
+                    }
+                }
+            } else {
+                scrimAnim.snapTo(0f)
+                alphaAnim.snapTo(0f)
+            }
+            val initiatedInternally = localCloseRequested
+            mounted = false
+            isExiting = false
+            localCloseRequested = false
+            if (initiatedInternally) {
+                onDismissRequest()
+            }
+            onExitFinished()
+        }
+    }
+
+    if (!mounted) return
 
     Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { requestDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
+        ConfigureModalWindowBackdrop(
+            scrimProgress = scrimAnim.value,
+            blurIntensity = appearance.surfaceGlass.blurIntensity,
+            glassEnabled = appearance.surfaceGlass.enabled,
+        )
+        BackHandler(enabled = !isExiting) {
+            requestDismiss()
+        }
+
+        val scrimProgress = scrimAnim.value.coerceIn(0f, 1f)
+        val dimColor = if (colors.isDark) {
+            Color(0xFF04060A).copy(alpha = 0.62f * scrimProgress)
+        } else {
+            Color(0xFF0F172A).copy(alpha = 0.34f * scrimProgress)
+        }
+        val frostVeilColor = if (colors.isDark) {
+            Color(0xFF1F2735).copy(alpha = (0.10f + appearance.surfaceGlass.blurIntensity * 0.12f) * scrimProgress)
+        } else {
+            Color(0xFFE2E8F0).copy(alpha = (0.14f + appearance.surfaceGlass.blurIntensity * 0.18f) * scrimProgress)
+        }
+
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .fillMaxSize()
+                .background(dimColor)
+                .background(frostVeilColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !isExiting,
+                    onClick = { requestDismiss() },
+                )
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             LiquidGlassLayer(
                 config = appearance.surfaceGlass,
                 isButtonLayer = false,
+                isModalSurface = true,
                 shape = RoundedCornerShape(28.dp),
-                elevation = 16.dp,
-                modifier = modifier.fillMaxWidth(),
+                elevation = 20.dp,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .graphicsLayer {
+                        scaleX = scaleAnim.value
+                        scaleY = scaleAnim.value
+                        alpha = alphaAnim.value.coerceIn(0f, 1f)
+                    },
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.primaryText) {
                     Column(
@@ -1363,12 +1614,39 @@ fun GlassDialog(
                             .fillMaxWidth()
                             .padding(22.dp),
                     ) {
-                        if (!title.isNullOrBlank()) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.primaryText,
-                            )
+                        if (!title.isNullOrBlank() || showCloseButton) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!title.isNullOrBlank()) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.primaryText,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                                if (showCloseButton) {
+                                    IconButton(
+                                        onClick = { requestDismiss() },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(squircleShape(36.dp))
+                                            .background(colors.secondaryBg.copy(alpha = 0.72f))
+                                            .testTag("modal_close_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.closeButton,
+                                            tint = colors.secondaryText,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(14.dp))
                         }
                         content()
@@ -1379,57 +1657,329 @@ fun GlassDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlassBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
     title: String? = null,
+    showCloseButton: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKosKuColors.current
     val appearance = LocalAppearancePrefs.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val strings = LocalAppStrings.current
+    val density = LocalDensity.current
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        dragHandle = null,
-        modifier = modifier,
-    ) {
-        LiquidGlassLayer(
-            config = appearance.surfaceGlass,
-            isButtonLayer = false,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            elevation = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.mutedText.copy(alpha = 0.55f))
-                        .align(Alignment.CenterHorizontally),
-                )
-                if (!title.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.primaryText,
-                    )
+    var mounted by remember { mutableStateOf(visible) }
+    if (visible) mounted = true
+    var localCloseRequested by remember { mutableStateOf(false) }
+    var isExiting by remember { mutableStateOf(false) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+
+    val entrySlidePx = with(density) { 44.dp.toPx() }
+    val exitSlidePx = with(density) { 58.dp.toPx() }
+    val dismissThresholdPx = with(density) { 96.dp.toPx() }
+
+    val scaleAnim = remember { Animatable(if (visible && appearance.animationsEnabled) 0.90f else 1f) }
+    val translateYAnim = remember { Animatable(if (visible && appearance.animationsEnabled) entrySlidePx else 0f) }
+    val alphaAnim = remember { Animatable(if (visible && !appearance.animationsEnabled) 1f else 0f) }
+    val scrimAnim = remember { Animatable(if (visible && !appearance.animationsEnabled) 1f else 0f) }
+
+    fun requestDismiss() {
+        if (isExiting || localCloseRequested) return
+        localCloseRequested = true
+    }
+
+    LaunchedEffect(visible, localCloseRequested, appearance.animationsEnabled) {
+        val shouldShow = visible && !localCloseRequested
+        if (shouldShow) {
+            isExiting = false
+            dragOffsetPx = 0f
+            if (appearance.animationsEnabled) {
+                scaleAnim.snapTo(0.90f)
+                translateYAnim.snapTo(entrySlidePx)
+                alphaAnim.snapTo(0f)
+                scrimAnim.snapTo(0f)
+                coroutineScope {
+                    launch { scrimAnim.animateTo(1f, tween(durationMillis = 220)) }
+                    launch { alphaAnim.animateTo(1f, tween(durationMillis = 190)) }
+                    launch {
+                        translateYAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 440f),
+                        )
+                    }
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1.00f,
+                            initialVelocity = 3.0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.58f,
+                                stiffness = 420f,
+                            ),
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                content()
-                Spacer(modifier = Modifier.height(12.dp))
+            } else {
+                scrimAnim.snapTo(1f)
+                alphaAnim.snapTo(1f)
+                translateYAnim.snapTo(0f)
+                scaleAnim.snapTo(1f)
+            }
+        } else if (mounted) {
+            isExiting = true
+            if (appearance.animationsEnabled) {
+                coroutineScope {
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1.032f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 1150f),
+                        )
+                        scaleAnim.animateTo(
+                            targetValue = 0.86f,
+                            animationSpec = tween(durationMillis = 195, easing = FastOutLinearInEasing),
+                        )
+                    }
+                    launch {
+                        delay(45L)
+                        translateYAnim.animateTo(
+                            targetValue = dragOffsetPx + exitSlidePx,
+                            animationSpec = tween(durationMillis = 195, easing = FastOutLinearInEasing),
+                        )
+                    }
+                    launch {
+                        delay(45L)
+                        alphaAnim.animateTo(0f, tween(durationMillis = 185, easing = FastOutLinearInEasing))
+                    }
+                    launch {
+                        delay(30L)
+                        scrimAnim.animateTo(0f, tween(durationMillis = 205))
+                    }
+                }
+            } else {
+                scrimAnim.snapTo(0f)
+                alphaAnim.snapTo(0f)
+            }
+            val initiatedInternally = localCloseRequested
+            mounted = false
+            isExiting = false
+            localCloseRequested = false
+            dragOffsetPx = 0f
+            if (initiatedInternally) {
+                onDismissRequest()
+            }
+            onExitFinished()
+        }
+    }
+
+    if (!mounted) return
+
+    Dialog(
+        onDismissRequest = { requestDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        ConfigureModalWindowBackdrop(
+            scrimProgress = scrimAnim.value,
+            blurIntensity = appearance.surfaceGlass.blurIntensity,
+            glassEnabled = appearance.surfaceGlass.enabled,
+        )
+        BackHandler(enabled = !isExiting) {
+            requestDismiss()
+        }
+
+        val scrimProgress = scrimAnim.value.coerceIn(0f, 1f)
+        val dimColor = if (colors.isDark) {
+            Color(0xFF04060A).copy(alpha = 0.62f * scrimProgress)
+        } else {
+            Color(0xFF0F172A).copy(alpha = 0.34f * scrimProgress)
+        }
+        val frostVeilColor = if (colors.isDark) {
+            Color(0xFF1F2735).copy(alpha = (0.10f + appearance.surfaceGlass.blurIntensity * 0.12f) * scrimProgress)
+        } else {
+            Color(0xFFE2E8F0).copy(alpha = (0.14f + appearance.surfaceGlass.blurIntensity * 0.18f) * scrimProgress)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(dimColor)
+                .background(frostVeilColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !isExiting,
+                    onClick = { requestDismiss() },
+                )
+                .imePadding(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            LiquidGlassLayer(
+                config = appearance.surfaceGlass,
+                isButtonLayer = false,
+                isModalSurface = true,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                elevation = 18.dp,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 0.85f)
+                        scaleX = scaleAnim.value
+                        scaleY = scaleAnim.value
+                        translationY = translateYAnim.value + dragOffsetPx
+                        alpha = alphaAnim.value.coerceIn(0f, 1f)
+                    },
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.primaryText) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            if (dragOffsetPx > dismissThresholdPx) {
+                                                requestDismiss()
+                                            } else {
+                                                dragOffsetPx = 0f
+                                            }
+                                        },
+                                        onDragCancel = { dragOffsetPx = 0f },
+                                        onVerticalDrag = { _, dragAmount ->
+                                            if (!isExiting) {
+                                                dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+                                            }
+                                        },
+                                    )
+                                }
+                                .padding(bottom = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.mutedText.copy(alpha = 0.55f)),
+                            )
+                        }
+                        if (!title.isNullOrBlank() || showCloseButton) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!title.isNullOrBlank()) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.primaryText,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                                if (showCloseButton) {
+                                    IconButton(
+                                        onClick = { requestDismiss() },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(squircleShape(36.dp))
+                                            .background(colors.secondaryBg.copy(alpha = 0.72f))
+                                            .testTag("modal_close_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.closeButton,
+                                            tint = colors.secondaryText,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                        } else {
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                        content()
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlassDatePickerDialog(
+    visible: Boolean,
+    state: DatePickerState,
+    confirmLabel: String,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismissButtonClick: () -> Unit,
+    onDismissRequest: () -> Unit,
+    onExitFinished: () -> Unit = {},
+) {
+    val colors = LocalKosKuColors.current
+    GlassDialog(
+        visible = visible,
+        onDismissRequest = onDismissRequest,
+        onExitFinished = onExitFinished,
+        showCloseButton = false,
+    ) {
+        DatePicker(
+            state = state,
+            colors = DatePickerDefaults.colors(
+                containerColor = Color.Transparent,
+                titleContentColor = colors.secondaryText,
+                headlineContentColor = colors.primaryText,
+                weekdayContentColor = colors.secondaryText,
+                subheadContentColor = colors.secondaryText,
+                yearContentColor = colors.primaryText,
+                currentYearContentColor = colors.primaryText,
+                selectedYearContentColor = colors.primaryBg,
+                selectedYearContainerColor = colors.primaryText,
+                dayContentColor = colors.primaryText,
+                selectedDayContentColor = colors.primaryBg,
+                selectedDayContainerColor = colors.primaryText,
+                todayContentColor = colors.primaryText,
+                todayDateBorderColor = colors.primaryText,
+            ),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassButton(
+                onClick = onDismissButtonClick,
+                isPrimary = false,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(dismissLabel)
+            }
+            GlassButton(
+                onClick = onConfirm,
+                isPrimary = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(confirmLabel)
             }
         }
     }
@@ -1458,7 +2008,7 @@ fun GlassInputField(
     val colors = LocalKosKuColors.current
     val appearance = LocalAppearancePrefs.current
     val fillAlpha = if (appearance.surfaceGlass.enabled) {
-        (1f - appearance.surfaceGlass.transparency * 0.62f).coerceIn(0.38f, 0.94f)
+        (0.76f + (1f - appearance.surfaceGlass.transparency) * 0.20f).coerceIn(0.76f, 0.96f)
     } else {
         0.96f
     }
@@ -1486,8 +2036,8 @@ fun GlassInputField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = containerColor,
             unfocusedContainerColor = containerColor,
-            focusedBorderColor = colors.primaryText.copy(alpha = 0.78f),
-            unfocusedBorderColor = colors.hairline.copy(alpha = if (colors.isDark) 0.85f else 0.95f),
+            focusedBorderColor = colors.primaryText.copy(alpha = 0.84f),
+            unfocusedBorderColor = colors.hairline.copy(alpha = if (colors.isDark) 0.90f else 0.98f),
             errorBorderColor = colors.expense,
             focusedLabelColor = colors.primaryText,
             unfocusedLabelColor = colors.secondaryText,

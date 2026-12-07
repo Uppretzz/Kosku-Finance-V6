@@ -140,15 +140,6 @@ interface AppStrings {
     val dailyExpense: String
     val netChange: String
     val noTransactionsOnDate: String
-    val holdFiveSecHint: String
-    val calendarActivityTitle: (String) -> String
-    val incomePlusHeader: String
-    val expenseMinusHeader: String
-    val summaryHeader: String
-    val totalIncomeLabel: String
-    val totalExpenseLabel: String
-    val differenceLabel: String
-    val noActivityOnDate: String
     val closeButton: String
     // Budgets
     val budgetManagementTitle: String
@@ -381,7 +372,7 @@ object IndonesianStrings : AppStrings {
     override val personalInfoTitle = "Data Diri"
     override val personalInfoSubtitle = "Lengkapi profil singkat Anda untuk memulai pencatatan keuangan."
     override val userNameLabel = "Nama pengguna"
-    override val userNamePlaceholder = "Contoh: Rizky"
+    override val userNamePlaceholder = "Masukkan nama kamu"
     override val userAgeLabel = "Usia pengguna"
     override val userAgePlaceholder = "Contoh: 20"
     override val initialBalanceTitle = "Saldo Awal"
@@ -488,21 +479,12 @@ object IndonesianStrings : AppStrings {
     override val uncategorized = "Tanpa Kategori"
     override val internalTransferLabel = "Transfer Internal"
     override val financialCalendarTitle = "Kalender Keuangan"
-    override val calendarSubtitle = "Tahan tanggal 5 detik untuk ringkasan detail"
+    override val calendarSubtitle = "Ringkasan transaksi harian & bulanan"
     override val weekdayHeaders = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
     override val dailyIncome = "Pemasukan"
     override val dailyExpense = "Pengeluaran"
     override val netChange = "Selisih"
     override val noTransactionsOnDate = "Tidak ada transaksi pada tanggal ini."
-    override val holdFiveSecHint = "Tekan & tahan tanggal 5 detik untuk melihat daftar pemasukan/pengeluaran."
-    override val calendarActivityTitle: (String) -> String = { date -> "Aktivitas Keuangan Tanggal $date" }
-    override val incomePlusHeader = "Pemasukan (+)"
-    override val expenseMinusHeader = "Pengeluaran (-)"
-    override val summaryHeader = "Ringkasan"
-    override val totalIncomeLabel = "Total Pemasukan"
-    override val totalExpenseLabel = "Total Pengeluaran"
-    override val differenceLabel = "Selisih"
-    override val noActivityOnDate = "Belum ada aktivitas keuangan pada tanggal ini."
     override val closeButton = "Tutup"
     override val budgetManagementTitle = "Kelola Anggaran"
     override val monthlyAndCategoryLimits = "Batas Bulanan & Kategori"
@@ -705,7 +687,7 @@ object EnglishStrings : AppStrings {
     override val personalInfoTitle = "Personal Info"
     override val personalInfoSubtitle = "Enter your name and age to personalize your local finance space."
     override val userNameLabel = "Full Name"
-    override val userNamePlaceholder = "e.g. Rizky"
+    override val userNamePlaceholder = "Enter your name"
     override val userAgeLabel = "Age"
     override val userAgePlaceholder = "e.g. 20"
     override val initialBalanceTitle = "Initial Balances"
@@ -812,21 +794,12 @@ object EnglishStrings : AppStrings {
     override val uncategorized = "Uncategorized"
     override val internalTransferLabel = "Internal Transfer"
     override val financialCalendarTitle = "Financial Calendar"
-    override val calendarSubtitle = "Hold any date for 5 seconds for detailed popup"
+    override val calendarSubtitle = "Daily & monthly transaction overview"
     override val weekdayHeaders = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     override val dailyIncome = "Daily Income"
     override val dailyExpense = "Daily Expense"
     override val netChange = "Net Change"
     override val noTransactionsOnDate = "No transactions recorded on this date."
-    override val holdFiveSecHint = "Press & hold any date for 5 seconds to inspect income/expense activity."
-    override val calendarActivityTitle: (String) -> String = { date -> "Financial Activity on $date" }
-    override val incomePlusHeader = "Income (+)"
-    override val expenseMinusHeader = "Expense (-)"
-    override val summaryHeader = "Summary"
-    override val totalIncomeLabel = "Total Income"
-    override val totalExpenseLabel = "Total Expense"
-    override val differenceLabel = "Net Difference"
-    override val noActivityOnDate = "No financial activity recorded on this date."
     override val closeButton = "Close"
     override val budgetManagementTitle = "Budget Management"
     override val monthlyAndCategoryLimits = "Monthly & Category Limits"

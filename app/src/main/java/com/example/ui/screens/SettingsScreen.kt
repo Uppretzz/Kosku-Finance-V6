@@ -540,90 +540,87 @@ fun SettingsScreen(
         }
     }
 
-    if (showCategoriesDialog) {
-        CategoriesManagerDialog(
-            categories = categories,
-            onDismiss = { showCategoriesDialog = false },
-            onAdd = onCreateCategory,
-            onDelete = onDeleteCategory,
-        )
-    }
+    CategoriesManagerDialog(
+        visible = showCategoriesDialog,
+        categories = categories,
+        onDismiss = { showCategoriesDialog = false },
+        onAdd = onCreateCategory,
+        onDelete = onDeleteCategory,
+    )
 
-    if (showPinDialog) {
-        PinSetupDialog(
-            isPinEnabled = isPinEnabled,
-            onDismiss = { showPinDialog = false },
-            onSavePin = { pin ->
-                onSetPin(pin)
-                showPinDialog = false
-            },
-            onDisablePin = {
-                onRemovePin()
-                showPinDialog = false
-            },
-        )
-    }
+    PinSetupDialog(
+        visible = showPinDialog,
+        isPinEnabled = isPinEnabled,
+        onDismiss = { showPinDialog = false },
+        onSavePin = { pin ->
+            onSetPin(pin)
+            showPinDialog = false
+        },
+        onDisablePin = {
+            onRemovePin()
+            showPinDialog = false
+        },
+    )
 
-    if (showResetConfirm) {
-        GlassDialog(
-            onDismissRequest = { showResetConfirm = false },
-            title = strings.resetLedgerConfirmTitle,
-        ) {
-            Text(
-                text = strings.resetLedgerConfirmBody,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondaryText,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GlassButton(onClick = { showResetConfirm = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
-                    Text(strings.cancelButton)
-                }
-                GlassButton(
-                    onClick = {
-                        onClearAllData()
-                        showResetConfirm = false
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1f),
-                    testTag = "confirm_reset_data_button",
-                ) {
-                    Text(strings.resetButton)
-                }
+    GlassDialog(
+        visible = showResetConfirm,
+        onDismissRequest = { showResetConfirm = false },
+        title = strings.resetLedgerConfirmTitle,
+    ) {
+        Text(
+            text = strings.resetLedgerConfirmBody,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.secondaryText,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            GlassButton(onClick = { showResetConfirm = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
+                Text(strings.cancelButton)
+            }
+            GlassButton(
+                onClick = {
+                    onClearAllData()
+                    showResetConfirm = false
+                },
+                isPrimary = true,
+                modifier = Modifier.weight(1f),
+                testTag = "confirm_reset_data_button",
+            ) {
+                Text(strings.resetButton)
             }
         }
     }
-    if (showResetSplashConfirm) {
-        GlassDialog(
-            onDismissRequest = { showResetSplashConfirm = false },
-            title = strings.resetSplashConfirmTitle,
-        ) {
-            Text(
-                text = strings.resetSplashConfirmBody,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondaryText,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GlassButton(
-                    onClick = { showResetSplashConfirm = false },
-                    isPrimary = false,
-                    modifier = Modifier.weight(1f),
-                    testTag = "cancel_reset_splash_button",
-                ) {
-                    Text(strings.cancelButton)
-                }
-                GlassButton(
-                    onClick = {
-                        onResetSplashSettings()
-                        showResetSplashConfirm = false
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1f),
-                    testTag = "confirm_reset_splash_button",
-                ) {
-                    Text(strings.resetButton)
-                }
+
+    GlassDialog(
+        visible = showResetSplashConfirm,
+        onDismissRequest = { showResetSplashConfirm = false },
+        title = strings.resetSplashConfirmTitle,
+    ) {
+        Text(
+            text = strings.resetSplashConfirmBody,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.secondaryText,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            GlassButton(
+                onClick = { showResetSplashConfirm = false },
+                isPrimary = false,
+                modifier = Modifier.weight(1f),
+                testTag = "cancel_reset_splash_button",
+            ) {
+                Text(strings.cancelButton)
+            }
+            GlassButton(
+                onClick = {
+                    onResetSplashSettings()
+                    showResetSplashConfirm = false
+                },
+                isPrimary = true,
+                modifier = Modifier.weight(1f),
+                testTag = "confirm_reset_splash_button",
+            ) {
+                Text(strings.resetButton)
             }
         }
     }
@@ -714,6 +711,7 @@ private fun SettingsRowCard(
 
 @Composable
 private fun CategoriesManagerDialog(
+    visible: Boolean,
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onAdd: (String, String) -> Unit,
@@ -724,7 +722,13 @@ private fun CategoriesManagerDialog(
     var newName by remember { mutableStateOf("") }
     var newType by remember { mutableStateOf(TransactionType.EXPENSE) }
 
-    GlassDialog(onDismissRequest = onDismiss, title = strings.customCategoriesTitle) {
+    androidx.compose.runtime.LaunchedEffect(visible) {
+        if (visible) {
+            newName = ""
+        }
+    }
+
+    GlassDialog(visible = visible, onDismissRequest = onDismiss, title = strings.customCategoriesTitle) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             SelectableGlassChip(
                 label = strings.filterExpense,
@@ -784,6 +788,7 @@ private fun CategoriesManagerDialog(
 
 @Composable
 private fun PinSetupDialog(
+    visible: Boolean,
     isPinEnabled: Boolean,
     onDismiss: () -> Unit,
     onSavePin: (String) -> Unit,
@@ -794,7 +799,14 @@ private fun PinSetupDialog(
     var pinInput by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    GlassDialog(onDismissRequest = onDismiss, title = strings.appLockPinTitle) {
+    androidx.compose.runtime.LaunchedEffect(visible) {
+        if (visible) {
+            pinInput = ""
+            error = null
+        }
+    }
+
+    GlassDialog(visible = visible, onDismissRequest = onDismiss, title = strings.appLockPinTitle) {
         GlassInputField(
             value = pinInput,
             onValueChange = {

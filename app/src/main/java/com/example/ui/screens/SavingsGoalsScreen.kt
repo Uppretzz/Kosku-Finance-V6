@@ -40,17 +40,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,9 +66,11 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.data.local.entity.SavingsGoalEntity
 import com.example.data.local.entity.WalletEntity
+import com.example.ui.components.AnimatedGlassModalHost
 import com.example.ui.components.GlassAppBar
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassDatePickerDialog
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.GlassIconButton
 import com.example.ui.components.GlassInputField
@@ -256,30 +256,37 @@ fun SavingsGoalsScreen(
         }
     }
 
-    if (showCreateDialog || editingGoal != null) {
+    val goalFormTarget: Pair<Boolean, SavingsGoalEntity?>? = when {
+        editingGoal != null -> true to editingGoal
+        showCreateDialog -> false to null
+        else -> null
+    }
+    AnimatedGlassModalHost(targetState = goalFormTarget) { (_, targetGoal), visible, onExitFinished ->
         GoalFormDialog(
-            existing = editingGoal,
+            existing = targetGoal,
             onDismiss = {
                 showCreateDialog = false
                 editingGoal = null
             },
             onSave = { name, target, saved, dateMillis, imagePath ->
                 onSaveGoal(
-                    editingGoal?.id,
+                    targetGoal?.id,
                     name,
                     target,
                     saved,
                     dateMillis,
                     imagePath,
-                    editingGoal?.imagePath,
+                    targetGoal?.imagePath,
                 )
                 showCreateDialog = false
                 editingGoal = null
             },
+            visible = visible,
+            onExitFinished = onExitFinished,
         )
     }
 
-    contributingGoal?.let { goal ->
+    AnimatedGlassModalHost(targetState = contributingGoal) { goal, visible, onExitFinished ->
         ContributeGoalDialog(
             goal = goal,
             wallets = wallets,
@@ -288,6 +295,8 @@ fun SavingsGoalsScreen(
                 onContribute(goal, amount, walletId)
                 contributingGoal = null
             },
+            visible = visible,
+            onExitFinished = onExitFinished,
         )
     }
 }
@@ -298,17 +307,19 @@ private fun GoalFormDialog(
     existing: SavingsGoalEntity?,
     onDismiss: () -> Unit,
     onSave: (name: String, target: Long, saved: Long, targetDateMillis: Long?, imagePath: String?) -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
     val appearance = LocalAppearancePrefs.current
     val context = LocalContext.current
 
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var targetText by remember { mutableStateOf(existing?.targetAmount?.toString() ?: "") }
-    var savedText by remember { mutableStateOf(existing?.savedAmount?.toString() ?: "0") }
-    var targetDateMillis by remember { mutableStateOf(existing?.targetDateMillis) }
-    var selectedImagePath by remember { mutableStateOf(existing?.imagePath) }
+    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
+    var targetText by remember(existing) { mutableStateOf(existing?.targetAmount?.toString() ?: "") }
+    var savedText by remember(existing) { mutableStateOf(existing?.savedAmount?.toString() ?: "0") }
+    var targetDateMillis by remember(existing) { mutableStateOf(existing?.targetDateMillis) }
+    var selectedImagePath by remember(existing) { mutableStateOf(existing?.imagePath) }
     var pendingCameraTempFile by remember { mutableStateOf<File?>(null) }
     var photoPermissionMessage by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -366,12 +377,14 @@ private fun GoalFormDialog(
     }
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = {
             if (selectedImagePath != null && selectedImagePath != existing?.imagePath) {
                 WishlistPhotoStorage.deletePhotoIfManaged(selectedImagePath)
             }
             onDismiss()
         },
+        onExitFinished = onExitFinished,
         title = if (existing != null) strings.editGoalTitle else strings.newGoalTitle,
     ) {
         // Photo picker & preview section
@@ -557,24 +570,27 @@ private fun GoalFormDialog(
         }
     }
 
-    if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = targetDateMillis ?: System.currentTimeMillis())
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    targetDateMillis = state.selectedDateMillis
-                    showDatePicker = false
-                }) { Text(strings.selectButton) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    targetDateMillis = null
-                    showDatePicker = false
-                }) { Text(strings.clearButton) }
-            },
-        ) { DatePicker(state = state) }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = targetDateMillis ?: System.currentTimeMillis())
+    LaunchedEffect(showDatePicker) {
+        if (showDatePicker) {
+            datePickerState.selectedDateMillis = targetDateMillis ?: System.currentTimeMillis()
+        }
     }
+    GlassDatePickerDialog(
+        visible = showDatePicker,
+        state = datePickerState,
+        confirmLabel = strings.selectButton,
+        dismissLabel = strings.clearButton,
+        onConfirm = {
+            targetDateMillis = datePickerState.selectedDateMillis
+            showDatePicker = false
+        },
+        onDismissButtonClick = {
+            targetDateMillis = null
+            showDatePicker = false
+        },
+        onDismissRequest = { showDatePicker = false },
+    )
 }
 
 @Composable
@@ -583,16 +599,20 @@ private fun ContributeGoalDialog(
     wallets: List<WalletEntity>,
     onDismiss: () -> Unit,
     onContribute: (amount: Long, walletIdForTransaction: Long?) -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
-    var amountText by remember { mutableStateOf("") }
-    var recordTransaction by remember { mutableStateOf(false) }
+    var amountText by remember(goal) { mutableStateOf("") }
+    var recordTransaction by remember(goal) { mutableStateOf(false) }
     var selectedWalletId by remember(wallets) { mutableStateOf(wallets.firstOrNull()?.id) }
     var error by remember { mutableStateOf<String?>(null) }
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
+        onExitFinished = onExitFinished,
         title = strings.addToGoalTitle(goal.name),
     ) {
         GlassInputField(

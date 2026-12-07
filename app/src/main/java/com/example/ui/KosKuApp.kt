@@ -70,6 +70,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
 import com.example.data.repository.CelebrationEvent
+import com.example.ui.components.AnimatedGlassModalHost
 import com.example.ui.components.CelebrationOverlay
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassCard
@@ -664,7 +665,7 @@ private fun MainAppShell(
                 }
             }
 
-            inspectingTransaction?.let { tx ->
+            AnimatedGlassModalHost(targetState = inspectingTransaction) { tx, visible, onExitFinished ->
                 val walletMap = wallets.associateBy { it.id }
                 val categoryMap = categories.associateBy { it.id }
                 TransactionDetailDialog(
@@ -684,42 +685,51 @@ private fun MainAppShell(
                         viewModel.deleteTransaction(tx)
                         inspectingTransaction = null
                     },
+                    visible = visible,
+                    onExitFinished = onExitFinished,
                 )
             }
 
-            if (showTransactionSheet) {
+            val sheetRequest = if (showTransactionSheet) {
+                Triple(sheetInitialType, sheetInitialDateMillis, editingTransaction)
+            } else {
+                null
+            }
+            AnimatedGlassModalHost(targetState = sheetRequest) { (type, dateMillis, editTx), visible, onExitFinished ->
                 TransactionFormSheet(
-                    initialType = sheetInitialType,
-                    initialDateMillis = sheetInitialDateMillis,
-                    existingTransaction = editingTransaction,
+                    initialType = type,
+                    initialDateMillis = dateMillis,
+                    existingTransaction = editTx,
                     wallets = wallets,
                     categories = categories,
                     onDismiss = {
                         showTransactionSheet = false
                         editingTransaction = null
                     },
-                    onAddCustomCategory = { name, type -> viewModel.createCategory(name, type) },
-                    onSave = { existingId, type, amount, desc, notes, catId, walletId, toWalletId, dateMillis ->
+                    onAddCustomCategory = { name, catType -> viewModel.createCategory(name, catType) },
+                    onSave = { existingId, saveType, amount, desc, notes, catId, walletId, toWalletId, saveDateMillis ->
                         viewModel.saveTransaction(
                             existingId = existingId,
-                            type = type,
+                            type = saveType,
                             amount = amount,
                             description = desc,
                             notes = notes,
                             categoryId = catId,
                             walletId = walletId,
                             toWalletId = toWalletId,
-                            dateMillis = dateMillis,
+                            dateMillis = saveDateMillis,
                             onSuccess = {
                                 showTransactionSheet = false
                                 editingTransaction = null
                             },
                         )
                     },
+                    visible = visible,
+                    onExitFinished = onExitFinished,
                 )
             }
 
-            celebrationQueue.firstOrNull()?.let { activeCelebration ->
+            AnimatedGlassModalHost(targetState = celebrationQueue.firstOrNull()) { activeCelebration, visible, onExitFinished ->
                 CelebrationOverlay(
                     event = activeCelebration,
                     confettiEnabled = appearance.confettiEnabled,
@@ -730,6 +740,8 @@ private fun MainAppShell(
                             celebrationQueue.removeAt(0)
                         }
                     },
+                    visible = visible,
+                    onExitFinished = onExitFinished,
                 )
             }
         }

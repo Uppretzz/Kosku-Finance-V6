@@ -43,6 +43,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.example.data.backup.BackupPreview
 import com.example.data.local.entity.BackupMetadataEntity
 import com.example.data.preferences.BackupPreferences
+import com.example.ui.components.AnimatedGlassModalHost
 import com.example.ui.components.GlassAppBar
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassCard
@@ -316,9 +317,11 @@ fun BackupRestoreScreen(
         }
     }
 
-    pendingRestorePreview?.let { preview ->
+    AnimatedGlassModalHost(targetState = pendingRestorePreview) { preview, visible, onExitFinished ->
         GlassDialog(
+            visible = visible,
             onDismissRequest = onDismissRestore,
+            onExitFinished = onExitFinished,
             title = strings.confirmRestoreTitle,
         ) {
             Text(

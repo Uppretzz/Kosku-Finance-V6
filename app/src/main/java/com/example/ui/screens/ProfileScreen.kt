@@ -234,65 +234,73 @@ fun ProfileScreen(
         }
     }
 
-    if (showEditProfileDialog) {
-        var nameInput by remember { mutableStateOf(userProfile.name) }
-        var ageInput by remember { mutableStateOf(if (userProfile.age > 0) userProfile.age.toString() else "") }
-        var error by remember { mutableStateOf<String?>(null) }
+    var nameInput by remember { mutableStateOf(userProfile.name) }
+    var ageInput by remember { mutableStateOf(if (userProfile.age > 0) userProfile.age.toString() else "") }
+    var error by remember { mutableStateOf<String?>(null) }
 
-        GlassDialog(
-            onDismissRequest = { showEditProfileDialog = false },
-            title = strings.editProfileTitle,
-        ) {
-            GlassInputField(
-                value = nameInput,
-                onValueChange = {
-                    nameInput = it
-                    error = null
-                },
-                label = strings.userNameLabel,
-                testTag = "profile_edit_name_input",
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            GlassInputField(
-                value = ageInput,
-                onValueChange = {
-                    ageInput = it.filter { c -> c.isDigit() }.take(3)
-                    error = null
-                },
-                label = strings.userAgeLabel,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                testTag = "profile_edit_age_input",
-            )
-            if (error != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(error!!, style = MaterialTheme.typography.bodyMedium, color = colors.expense)
+    androidx.compose.runtime.LaunchedEffect(showEditProfileDialog, userProfile) {
+        if (showEditProfileDialog) {
+            nameInput = userProfile.name
+            ageInput = if (userProfile.age > 0) userProfile.age.toString() else ""
+            error = null
+        }
+    }
+
+    GlassDialog(
+        visible = showEditProfileDialog,
+        onDismissRequest = { showEditProfileDialog = false },
+        title = strings.editProfileTitle,
+    ) {
+        GlassInputField(
+            value = nameInput,
+            onValueChange = {
+                nameInput = it
+                error = null
+            },
+            label = strings.userNameLabel,
+            placeholder = strings.userNamePlaceholder,
+            testTag = "profile_edit_name_input",
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        GlassInputField(
+            value = ageInput,
+            onValueChange = {
+                ageInput = it.filter { c -> c.isDigit() }.take(3)
+                error = null
+            },
+            label = strings.userAgeLabel,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            testTag = "profile_edit_age_input",
+        )
+        if (error != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(error!!, style = MaterialTheme.typography.bodyMedium, color = colors.expense)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            GlassButton(onClick = { showEditProfileDialog = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
+                Text(strings.cancelButton)
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GlassButton(onClick = { showEditProfileDialog = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
-                    Text(strings.cancelButton)
-                }
-                GlassButton(
-                    onClick = {
-                        val cleanName = nameInput.trim()
-                        val age = ageInput.toIntOrNull()
-                        if (cleanName.isEmpty()) {
-                            error = strings.nameRequiredError
-                            return@GlassButton
-                        }
-                        if (age == null || age !in 1..120) {
-                            error = strings.validAgeError
-                            return@GlassButton
-                        }
-                        onUpdateProfile(cleanName, age)
-                        showEditProfileDialog = false
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1f),
-                    testTag = "profile_edit_save_button",
-                ) {
-                    Text(strings.saveButton)
-                }
+            GlassButton(
+                onClick = {
+                    val cleanName = nameInput.trim()
+                    val age = ageInput.toIntOrNull()
+                    if (cleanName.isEmpty()) {
+                        error = strings.nameRequiredError
+                        return@GlassButton
+                    }
+                    if (age == null || age !in 1..120) {
+                        error = strings.validAgeError
+                        return@GlassButton
+                    }
+                    onUpdateProfile(cleanName, age)
+                    showEditProfileDialog = false
+                },
+                isPrimary = true,
+                modifier = Modifier.weight(1f),
+                testTag = "profile_edit_save_button",
+            ) {
+                Text(strings.saveButton)
             }
         }
     }

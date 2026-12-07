@@ -58,6 +58,7 @@ import com.example.data.local.entity.BudgetEntity
 import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.TransactionType
 import com.example.ui.BudgetProgressItem
+import com.example.ui.components.AnimatedGlassModalHost
 import com.example.ui.components.GlassAppBar
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassCard
@@ -278,19 +279,26 @@ fun BudgetsScreen(
         }
     }
 
-    if (showBudgetDialog || editingBudget != null) {
+    val dialogTarget: Pair<Boolean, BudgetEntity?>? = when {
+        editingBudget != null -> true to editingBudget
+        showBudgetDialog -> false to null
+        else -> null
+    }
+    AnimatedGlassModalHost(targetState = dialogTarget) { (_, targetBudget), visible, onExitFinished ->
         BudgetFormDialog(
-            existing = editingBudget,
+            existing = targetBudget,
             expenseCategories = categories.filter { it.type == TransactionType.EXPENSE },
             onDismiss = {
                 showBudgetDialog = false
                 editingBudget = null
             },
             onSave = { name, catId, limit, ym, n80, n100 ->
-                onSaveBudget(editingBudget?.id, name, catId, limit, ym, n80, n100)
+                onSaveBudget(targetBudget?.id, name, catId, limit, ym, n80, n100)
                 showBudgetDialog = false
                 editingBudget = null
             },
+            visible = visible,
+            onExitFinished = onExitFinished,
         )
     }
 }
@@ -301,20 +309,24 @@ private fun BudgetFormDialog(
     expenseCategories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onSave: (name: String, catId: Long?, limit: Long, ym: String, n80: Boolean, n100: Boolean) -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
     val (curY, curM) = remember { Formatters.currentYearMonth() }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var selectedCategoryId by remember { mutableStateOf(existing?.categoryId) }
-    var limitText by remember { mutableStateOf(existing?.limitAmount?.toString() ?: "") }
+    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
+    var selectedCategoryId by remember(existing) { mutableStateOf(existing?.categoryId) }
+    var limitText by remember(existing) { mutableStateOf(existing?.limitAmount?.toString() ?: "") }
     val yearMonth = remember(existing) { existing?.yearMonth ?: Formatters.yearMonthKey(curY, curM) }
-    var notify80 by remember { mutableStateOf(existing?.notifyAt80 ?: true) }
-    var notify100 by remember { mutableStateOf(existing?.notifyAt100 ?: true) }
+    var notify80 by remember(existing) { mutableStateOf(existing?.notifyAt80 ?: true) }
+    var notify100 by remember(existing) { mutableStateOf(existing?.notifyAt100 ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
+        onExitFinished = onExitFinished,
         title = if (existing != null) strings.editBudgetTitle else "${strings.newBudgetTitle} ($yearMonth)",
     ) {
         GlassInputField(

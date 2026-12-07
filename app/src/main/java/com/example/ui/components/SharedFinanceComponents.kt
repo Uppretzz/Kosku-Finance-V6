@@ -26,8 +26,6 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +165,8 @@ fun TransactionDetailDialog(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
@@ -183,7 +184,9 @@ fun TransactionDetailDialog(
     }
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
+        onExitFinished = onExitFinished,
         title = strings.transactionDetails,
     ) {
         Text(
@@ -277,16 +280,26 @@ fun TransactionFormSheet(
         toWalletId: Long?,
         dateMillis: Long,
     ) -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
     val appearance = LocalAppearancePrefs.current
 
-    var selectedType by remember { mutableStateOf(existingTransaction?.type ?: initialType) }
-    var amountText by remember { mutableStateOf(existingTransaction?.amount?.toString() ?: "") }
-    var description by remember { mutableStateOf(existingTransaction?.description ?: "") }
-    var notes by remember { mutableStateOf(existingTransaction?.notes ?: "") }
-    var dateMillis by remember {
+    var selectedType by remember(existingTransaction, initialType) {
+        mutableStateOf(existingTransaction?.type ?: initialType)
+    }
+    var amountText by remember(existingTransaction) {
+        mutableStateOf(existingTransaction?.amount?.toString() ?: "")
+    }
+    var description by remember(existingTransaction) {
+        mutableStateOf(existingTransaction?.description ?: "")
+    }
+    var notes by remember(existingTransaction) {
+        mutableStateOf(existingTransaction?.notes ?: "")
+    }
+    var dateMillis by remember(existingTransaction, initialDateMillis) {
         mutableLongStateOf(existingTransaction?.dateMillis ?: initialDateMillis ?: System.currentTimeMillis())
     }
 
@@ -317,7 +330,9 @@ fun TransactionFormSheet(
     var showNewCategoryDialog by remember { mutableStateOf(false) }
 
     GlassBottomSheet(
+        visible = visible,
         onDismissRequest = onDismiss,
+        onExitFinished = onExitFinished,
         title = if (existingTransaction != null) strings.editTransaction else strings.newTransaction,
     ) {
         Column(
@@ -572,57 +587,58 @@ fun TransactionFormSheet(
         }
     }
 
-    if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.selectedDateMillis?.let { dateMillis = it }
-                        showDatePicker = false
-                    },
-                ) { Text(strings.selectButton) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancelButton) }
-            },
-        ) {
-            DatePicker(state = state)
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+    LaunchedEffect(showDatePicker) {
+        if (showDatePicker) {
+            datePickerState.selectedDateMillis = dateMillis
         }
     }
+    GlassDatePickerDialog(
+        visible = showDatePicker,
+        state = datePickerState,
+        confirmLabel = strings.selectButton,
+        dismissLabel = strings.cancelButton,
+        onConfirm = {
+            datePickerState.selectedDateMillis?.let { dateMillis = it }
+            showDatePicker = false
+        },
+        onDismissButtonClick = { showDatePicker = false },
+        onDismissRequest = { showDatePicker = false },
+    )
 
-    if (showNewCategoryDialog) {
-        var newCatName by remember { mutableStateOf("") }
-        GlassDialog(
-            onDismissRequest = { showNewCategoryDialog = false },
-            title = if (selectedType == TransactionType.INCOME) strings.newIncomeCategory else strings.newExpenseCategory,
-        ) {
-            GlassInputField(
-                value = newCatName,
-                onValueChange = { newCatName = it },
-                label = strings.categoryNameLabel,
-                placeholder = "Laundry / Subscriptions",
-                testTag = "new_category_input",
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GlassButton(onClick = { showNewCategoryDialog = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
-                    Text(strings.cancelButton)
-                }
-                GlassButton(
-                    onClick = {
-                        if (newCatName.isNotBlank()) {
-                            onAddCustomCategory(newCatName.trim(), selectedType)
-                            showNewCategoryDialog = false
-                        }
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1f),
-                    testTag = "confirm_new_category_button",
-                ) {
-                    Text(strings.addButton)
-                }
+    var newCatName by remember { mutableStateOf("") }
+    LaunchedEffect(showNewCategoryDialog) {
+        if (showNewCategoryDialog) newCatName = ""
+    }
+    GlassDialog(
+        visible = showNewCategoryDialog,
+        onDismissRequest = { showNewCategoryDialog = false },
+        title = if (selectedType == TransactionType.INCOME) strings.newIncomeCategory else strings.newExpenseCategory,
+    ) {
+        GlassInputField(
+            value = newCatName,
+            onValueChange = { newCatName = it },
+            label = strings.categoryNameLabel,
+            placeholder = "Laundry / Subscriptions",
+            testTag = "new_category_input",
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            GlassButton(onClick = { showNewCategoryDialog = false }, isPrimary = false, modifier = Modifier.weight(1f)) {
+                Text(strings.cancelButton)
+            }
+            GlassButton(
+                onClick = {
+                    if (newCatName.isNotBlank()) {
+                        onAddCustomCategory(newCatName.trim(), selectedType)
+                        showNewCategoryDialog = false
+                    }
+                },
+                isPrimary = true,
+                modifier = Modifier.weight(1f),
+                testTag = "confirm_new_category_button",
+            ) {
+                Text(strings.addButton)
             }
         }
     }
@@ -677,19 +693,23 @@ fun WalletFormDialog(
     existingWallet: WalletEntity? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, type: String, subType: String, balance: Long) -> Unit,
+    visible: Boolean = true,
+    onExitFinished: () -> Unit = {},
 ) {
     val colors = LocalKosKuColors.current
     val strings = LocalAppStrings.current
-    var name by remember { mutableStateOf(existingWallet?.name ?: "") }
-    var type by remember { mutableStateOf(existingWallet?.type ?: WalletType.DIGITAL) }
-    var subType by remember { mutableStateOf(existingWallet?.subType ?: "DANA") }
-    var balanceText by remember { mutableStateOf(existingWallet?.balance?.toString() ?: "0") }
+    var name by remember(existingWallet) { mutableStateOf(existingWallet?.name ?: "") }
+    var type by remember(existingWallet) { mutableStateOf(existingWallet?.type ?: WalletType.DIGITAL) }
+    var subType by remember(existingWallet) { mutableStateOf(existingWallet?.subType ?: "DANA") }
+    var balanceText by remember(existingWallet) { mutableStateOf(existingWallet?.balance?.toString() ?: "0") }
     var error by remember { mutableStateOf<String?>(null) }
 
     val digitalSubTypes = listOf("Bank", "DANA", "GoPay", "OVO", "Other")
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
+        onExitFinished = onExitFinished,
         title = if (existingWallet != null) strings.editWallet else strings.addWallet,
     ) {
         if (existingWallet == null) {
