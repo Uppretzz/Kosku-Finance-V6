@@ -27,14 +27,31 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses and install required packages
+      - name: Verify Android SDK tools
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
+          echo "ANDROID_HOME=${ANDROID_HOME:-not-set}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-not-set}"
+          command -v sdkmanager
+          sdkmanager --version
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          # GitHub runs explicit bash shells with pipefail enabled.
+          # Disable only pipefail here so the expected SIGPIPE from `yes`
+          # does not falsely fail the step; sdkmanager's exit code is retained.
+          set +o pipefail
+          yes | sdkmanager --licenses
+
+      - name: Install required Android SDK packages
+        shell: bash
+        run: |
           sdkmanager --install \
             "platforms;android-36.1" \
             "build-tools;36.0.0" \
             "platform-tools"
+          sdkmanager --list_installed
 
       - name: Verify Gradle project files
         shell: bash
@@ -44,7 +61,8 @@ jobs:
           test -f app/build.gradle.kts || { echo "ERROR: app/build.gradle.kts tidak ditemukan."; exit 1; }
           test -f gradlew || { echo "ERROR: Gradle wrapper (gradlew) tidak ditemukan di root repository."; exit 1; }
           test -f gradle/wrapper/gradle-wrapper.jar || { echo "ERROR: gradle-wrapper.jar tidak ditemukan."; exit 1; }
-          echo "Struktur proyek Gradle ditemukan."
+          echo "Struktur proyek Gradle ditemukan di: $(pwd)"
+          find . -maxdepth 3 \( -name 'settings.gradle*' -o -name 'build.gradle*' -o -name 'gradlew' \) -print
 
       - name: Prepare Gradle wrapper and temporary debug keystore
         shell: bash
@@ -62,9 +80,13 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Verify Gradle wrapper starts
+        shell: bash
+        run: ./gradlew --no-daemon --version
+
       - name: Build debug APK with Gradle wrapper
         shell: bash
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: ./gradlew --no-daemon --console=plain --stacktrace :app:assembleDebug
 
       - name: Verify generated APK
         shell: bash
@@ -72,8 +94,8 @@ jobs:
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -s "$APK_PATH" ]; then
             echo "ERROR: Gradle selesai tetapi APK tidak ditemukan pada lokasi standar: $APK_PATH"
-            echo "Daftar file APK yang ditemukan:"
-            find app/build/outputs -type f -name '*.apk' -print 2>/dev/null || true
+            echo "Daftar file APK yang ditemukan di seluruh proyek:"
+            find . -type f -name '*.apk' -print 2>/dev/null || true
             exit 1
           fi
           ls -lh "$APK_PATH"
