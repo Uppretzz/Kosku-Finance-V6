@@ -1,4 +1,4 @@
-name: Build KosKu Finance APK
+name: Build KosKu Finance V6 APK
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Android APK
+    name: Build Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -22,41 +22,66 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install required Android SDK packages
-        run: sdkmanager --install "platforms;android-36.1" "build-tools;36.0.0" "platform-tools"
-
-      # The original app/build.gradle.kts explicitly points the debug build
-      # to ${rootDir}/debug.keystore. Create that temporary file in CI rather
-      # than editing the app's Gradle configuration or source files.
-      - name: Create temporary debug keystore
+      - name: Accept Android SDK licenses and install required packages
+        shell: bash
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0" \
+            "platform-tools"
 
-      - name: Build debug APK
+      - name: Verify Gradle project files
+        shell: bash
+        run: |
+          test -f settings.gradle.kts || { echo "ERROR: settings.gradle.kts tidak ditemukan di root repository."; exit 1; }
+          test -f build.gradle.kts || { echo "ERROR: build.gradle.kts tidak ditemukan di root repository."; exit 1; }
+          test -f app/build.gradle.kts || { echo "ERROR: app/build.gradle.kts tidak ditemukan."; exit 1; }
+          test -f gradlew || { echo "ERROR: Gradle wrapper (gradlew) tidak ditemukan di root repository."; exit 1; }
+          test -f gradle/wrapper/gradle-wrapper.jar || { echo "ERROR: gradle-wrapper.jar tidak ditemukan."; exit 1; }
+          echo "Struktur proyek Gradle ditemukan."
+
+      - name: Prepare Gradle wrapper and temporary debug keystore
+        shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build debug APK with Gradle wrapper
+        shell: bash
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify generated APK
+        shell: bash
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: Gradle selesai tetapi APK tidak ditemukan pada lokasi standar: $APK_PATH"
+            echo "Daftar file APK yang ditemukan:"
+            find app/build/outputs -type f -name '*.apk' -print 2>/dev/null || true
+            exit 1
+          fi
+          ls -lh "$APK_PATH"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KosKu-Finance-APK
+          name: KosKu-Finance-V6-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
