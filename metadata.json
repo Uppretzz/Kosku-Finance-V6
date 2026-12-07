@@ -1,0 +1,6 @@
+{
+  "name": "KosKu Finance",
+  "description": "Offline-first personal finance manager with monochrome Liquid Glass design, wallets, budgets, savings goals, calendar, reports, and local backups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
